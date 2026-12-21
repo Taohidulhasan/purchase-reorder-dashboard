@@ -1,4 +1,4 @@
-# Purchase and Product Dashboard
+# Reorder Planner: browser demo for a food wholesaler
 
 A purchasing dashboard for a food wholesaler. It works out what needs to be reordered and by when, groups it into one order per supplier, and takes each order through approval, supplier email and delivery.
 
