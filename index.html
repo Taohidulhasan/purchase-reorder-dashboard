@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Purchase and Product Dashboard</title>
+    <meta
+      name="description"
+      content="Purchasing dashboard demo: reorder forecasting, supplier orders, approvals and stock alerts."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230f4d3a'/%3E%3Cpath d='M4 11V8M8 11V5M12 11V3' stroke='%23f2c230' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;display=swap"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="inner">
+        <div>
+          <div class="eyebrow" style="color: inherit; opacity: 0.8">Demo Foods · Purchasing</div>
+          <h1>Purchase and Product Dashboard</h1>
+          <div class="sub" id="asof"></div>
+        </div>
+        <nav aria-label="Sections">
+          <a href="#radar">Reorder radar</a>
+          <a href="#build">Orders by supplier</a>
+          <a href="#requests">Stock report</a>
+          <a href="#pos">Purchase orders</a>
+          <a href="#inbox">Supplier emails</a>
+          <a href="#stock">Over / low stock</a>
+          <a href="#thirdparty">3rd-party stock</a>
+          <a href="#missing">Missing items</a>
+          <a href="#products">Products & lead times</a>
+        </nav>
+      </div>
+      <div class="stripe"></div>
+    </header>
+    <div class="sample">
+      <div class="inner">
+        <span id="srcNote"
+          ><b>Demo data.</b> Every company, price and figure here is fictitious. Changes are saved in this
+          browser only. You can also import Sage 50 CSV exports under Products &amp; lead times.</span
+        >
+        <button class="ghost" data-act="reset">Reset sample data</button>
+      </div>
+    </div>
+
+    <main class="wrap">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="layout">
+        <div class="col">
+          <section id="radar">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Reorder radar</h2>
+                  <p>
+                    Demand comes from how fast stock goes out (last 8 weeks, recent 4 weighted higher). A
+                    product is flagged once the time its stock will last is shorter than its lead time plus a
+                    safety margin, so it shows up as early as the order has to be placed.
+                  </p>
+                </div>
+                <div class="tools">
+                  <div class="seg" role="group" aria-label="Filter">
+                    <button data-filter="action" aria-pressed="true">Needs action</button>
+                    <button data-filter="all" aria-pressed="false">All products</button>
+                  </div>
+                  <input
+                    id="q"
+                    type="search"
+                    placeholder="Search product or code"
+                    aria-label="Search products"
+                    style="width: 200px"
+                  />
+                  <label class="inline" for="radarN"
+                    >Show
+                    <select id="radarN">
+                      <option>10</option>
+                      <option selected>100</option>
+                      <option>200</option>
+                      <option>300</option>
+                      <option>400</option>
+                      <option>500</option>
+                      <option value="all">All</option>
+                    </select></label
+                  >
+                  <span class="small muted" id="radarCount"></span>
+                  <label class="inline" for="minW"
+                    >Ignore under (per wk) <input id="minW" class="lt" type="number" min="0" step="0.5"
+                  /></label>
+                  <label class="inline" for="safety"
+                    >Safety days <input id="safety" class="lt" type="number" min="0" max="60"
+                  /></label>
+                  <label class="inline" for="target"
+                    >Order covers (wk) <input id="target" class="lt" type="number" min="1" max="52"
+                  /></label>
+                </div>
+              </div>
+              <div class="tl-legend">
+                <span><i style="background: var(--ok)"></i>Stock lasts (incl. on order)</span>
+                <span><i style="background: var(--red)"></i>Weeks with no stock if ordered today</span>
+                <span><i style="background: var(--fg)"></i>Lead time: stock lands if ordered today</span>
+                <span>Scale: 0 to 20 weeks</span>
+              </div>
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th class="n">Stock</th>
+                      <th class="n">Out / wk</th>
+                      <th class="n">Lasts</th>
+                      <th class="n">Lead (wk)</th>
+                      <th class="hide-l">Timeline</th>
+                      <th>When to order</th>
+                      <th class="n">Suggested</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="radarBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <section id="build">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Orders to build, by supplier</h2>
+                  <p>
+                    Choose a supplier to see everything you need to order from them as one purchase order.
+                    Untick a line to leave it out, change a quantity, or add another product. Then create the
+                    order and it goes to approval below.
+                  </p>
+                </div>
+                <div class="tools">
+                  <div class="seg" role="group" aria-label="Which products to include">
+                    <button data-scope="urgent" aria-pressed="true">Order now + within 2 weeks</button>
+                    <button data-scope="now" aria-pressed="false">Order now only</button>
+                  </div>
+                  <label class="inline" for="bsup" style="max-width: 100%; min-width: 0"
+                    >Supplier
+                    <select
+                      id="bsup"
+                      style="max-width: min(320px, calc(100vw - 120px)); min-width: 0"
+                    ></select
+                  ></label>
+                </div>
+              </div>
+              <div id="buildList"></div>
+              <datalist id="allProds"></datalist>
+            </div>
+          </section>
+          <section id="requests">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Stock report: orders for approval</h2>
+                  <p>
+                    One row per supplier order. Approve to give it a PO number and draft the supplier email,
+                    or reject it. This demo never sends email.
+                  </p>
+                </div>
+              </div>
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Supplier name</th>
+                      <th class="hide-m">Email</th>
+                      <th>Products</th>
+                      <th class="n">Value</th>
+                      <th>Status</th>
+                      <th>Approve / reject</th>
+                      <th>Order complete</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reqBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+        <aside class="col side" aria-label="Approvals and stock alerts">
+          <section id="inbox">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Supplier emails for approval</h2>
+                  <p>
+                    Example supplier emails with the key facts pulled out. Approving marks the update as
+                    queued for the Sage product record or supplier account.
+                  </p>
+                </div>
+              </div>
+              <div id="inboxList"></div>
+            </div>
+          </section>
+          <section id="pos">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Purchase orders</h2>
+                  <p>
+                    Amounts in the supplier's currency. Sage input shows whether the PO has been entered on
+                    the supplier account in Sage 50.
+                  </p>
+                </div>
+                <div class="tools small muted" id="poTotals"></div>
+              </div>
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>PO no</th>
+                      <th class="n">Amount due</th>
+                      <th>Payment</th>
+                      <th>Sage input</th>
+                    </tr>
+                  </thead>
+                  <tbody id="poBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <section id="low">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Low stock</h2>
+                  <p>Will run out before a new order could arrive.</p>
+                </div>
+              </div>
+              <div class="scroll tall">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th class="n">Lasts</th>
+                      <th class="n">Lead</th>
+                      <th>Gap</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lowBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <section id="stock">
+            <div class="panel">
+              <div class="phead">
+                <div>
+                  <h2>Over-stock</h2>
+                  <p>More cover than the product's maximum.</p>
+                </div>
+              </div>
+              <div class="scroll tall">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th class="n">Lasts</th>
+                      <th class="n">Excess</th>
+                      <th>Normal by</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <section>
+        <div class="grid2">
+          <div class="panel" id="thirdparty">
+            <div class="phead">
+              <div>
+                <h2>3rd-party stock and requisitions</h2>
+                <p>
+                  Stock held at outside cold stores. Where the warehouse is running low, request a transfer
+                  before buying more.
+                </p>
+              </div>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Store</th>
+                    <th class="n">Held</th>
+                    <th class="n">Warehouse lasts</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="tpBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel" id="missing">
+            <div class="phead">
+              <div>
+                <h2>Missing items</h2>
+                <p>Short deliveries, damages and items customers asked for that were out of stock.</p>
+              </div>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Product</th>
+                    <th>Reference</th>
+                    <th class="n">Missing</th>
+                    <th>Reason</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="missBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="products">
+        <div class="panel">
+          <div class="phead">
+            <div>
+              <h2>Products & lead times</h2>
+              <p>
+                Each supplier is linked to its product list. Change a lead time, maximum cover or supplier
+                here and the radar updates straight away. Changes are saved in this browser.
+              </p>
+            </div>
+            <div class="tools">
+              <label class="inline" for="supFilter"
+                >Supplier
+                <select id="supFilter">
+                  <option value="">All suppliers</option>
+                </select></label
+              >
+              <label class="inline" for="showN"
+                >Show
+                <select id="showN">
+                  <option>10</option>
+                  <option selected>100</option>
+                  <option>200</option>
+                  <option>300</option>
+                  <option>400</option>
+                  <option>500</option>
+                  <option value="all">All</option>
+                </select></label
+              >
+              <span class="small muted" id="showCount"></span>
+            </div>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Product</th>
+                  <th class="hide-m">Pack</th>
+                  <th>Supplier</th>
+                  <th class="n hide-m">Unit cost</th>
+                  <th class="n">Lead (wk)</th>
+                  <th class="n">Max cover (wk)</th>
+                  <th class="n">Case qty</th>
+                </tr>
+              </thead>
+              <tbody id="prodBody"></tbody>
+            </table>
+          </div>
+          <div class="phead" style="padding-top: 18px">
+            <div>
+              <h3>Import from Sage 50</h3>
+              <p>
+                Export these three reports from Sage 50 as CSV and drop them in. Lead times you set here are
+                kept by stock code.
+              </p>
+            </div>
+          </div>
+          <div class="imports">
+            <div class="imp">
+              <b>1. Product list</b>
+              <code
+                >Stock Code, Description, Category, Qty In Stock, Qty Allocated, Qty On Order, Supplier A/C,
+                Cost Price</code
+              >
+              <input type="file" id="fProducts" accept=".csv,text/csv" />
+            </div>
+            <div class="imp">
+              <b>2. Stock activity</b>
+              <code>Stock Code, Date, Type (GO = goods out), Quantity</code>
+              <input type="file" id="fMoves" accept=".csv,text/csv" />
+            </div>
+            <div class="imp">
+              <b>3. Suppliers</b>
+              <code>Account Reference, Name, E-mail, Currency, Terms (days)</code>
+              <input type="file" id="fSuppliers" accept=".csv,text/csv" />
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="modal" id="modal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+        <h2 id="mTitle">Email draft</h2>
+        <div class="row"><span class="muted">To</span><input id="mTo" /></div>
+        <div class="row"><span class="muted">Subject</span><input id="mSubject" /></div>
+        <textarea id="mBody" aria-label="Email body"></textarea>
+        <div class="note">
+          This demo does not send email. Copy the draft, or mark it as sent to move the order on.
+        </div>
+        <div class="acts" style="justify-content: flex-end">
+          <button data-act="copyMail">Copy email</button>
+          <button class="primary" data-act="markSent">Mark as sent</button>
+          <button class="ghost" data-act="closeModal">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal" id="poSheet" hidden>
+      <div class="sheet sheet-po" role="dialog" aria-modal="true" aria-label="Purchase order">
+        <div id="poDoc" class="po-doc"></div>
+        <div class="acts noprint" style="justify-content: flex-end">
+          <button data-act="printPO">Print or save as PDF</button>
+          <button class="ghost" data-act="closeSheet">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+
+    <script src="js/app.js"></script>
+  </body>
+</html>
